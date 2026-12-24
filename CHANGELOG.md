@@ -5,9 +5,50 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-24
+
+### Added
+
+- Input `identity-check` (default `true`). `false` skips the identity gate, for private
+  repositories where private names are allowed.
+- Input `semgrep-language-packs` (default `true`): Semgrep adds the rule packs for the languages
+  found in the repository (PHP, Python, JavaScript, TypeScript, Dockerfile, workflows) to
+  `semgrep-rules`. Rule pack names are validated before use.
+- Composite action `.github/actions/zizmor`: audits workflows and actions with zizmor 1.33.1,
+  binary verified against a pinned checksum, offline.
+- Composite action `.github/actions/invisible-chars`: reports bidi controls, zero-width and
+  Unicode tag characters in tracked text files.
+- Composite action `.github/actions/new-deps`: reports newly added dependencies that do not exist
+  in npm, Packagist or PyPI or were first published less than 14 days ago.
+- All three new actions only report by default; `enforce: "true"` makes them fail.
+- Unit tests for the check scripts, run in a `Tests` job that the gate depends on.
+- `release.yml`: manual run for an existing tag, tag pattern check, prereleases
+  (`v1.2.3-rc.1`, notes from `[Unreleased]`).
+- `tools/semgrep_lock.py` regenerates the hash-pinned Semgrep requirements.
+- Own Semgrep rules in `rules/`, each with matching and clean test cases: shell call with a
+  variable (PHP, Python), `unserialize()` on request input, request input in osTicket's
+  `db_query()` without `db_input()`, secret-looking variable in a log (PHP, Python), request input
+  concatenated into an LLM prompt. They run in every caller (input `semgrep-own-rules`, default
+  `true`) and block like every other Semgrep rule: new findings only.
+- A full Semgrep scan (schedule, manual run, first push of a branch) keeps its results as SARIF
+  artifact `semgrep-sarif` at the run for 30 days.
+- Input `sarif-upload` (default `false`) uploads those results to GitHub code scanning. The calling
+  job must grant `security-events: write`.
+
 ### Changed
 
-- SECURITY.md: supported version is 1.2.x.
+- SECURITY.md: supported version is 1.4.x.
+- gitleaks and TruffleHog run in one job, `Secrets (gitleaks + TruffleHog)`: one billed runner
+  minute less per run. TruffleHog still runs when gitleaks has failed. Repositories that require
+  the old job names `gitleaks` or `TruffleHog (verified)` as status checks must switch to the gate.
+- Semgrep and its 65 dependencies are installed with `pip --require-hashes`.
+- Checkouts no longer keep the token (`persist-credentials: false`).
+- The actionlint action no longer adds a directory to `PATH`; it calls the binary by its full path.
+- Token permissions are set per job instead of once for the workflow, so that the Semgrep job can
+  take over `security-events: write` from the caller. Callers that set no `permissions` at all
+  should set `contents: read`.
+- `release.yml` never edits a release after creating it and leaves an existing release alone, so
+  it works with immutable releases. The workflow token is read-only outside the release job.
 
 ## [1.2.1] - 2026-11-28
 

@@ -1,0 +1,43 @@
+rules:
+  - id: own.python.shell-true-with-variable
+    languages: [python]
+    severity: WARNING
+    message: >-
+      subprocess with shell=True and a non-literal command. Pass an argument
+      list without shell=True.
+    metadata:
+      category: security
+      cwe: "CWE-78"
+    patterns:
+      - pattern-either:
+          - pattern: subprocess.$F($CMD, ..., shell=True, ...)
+          - pattern: os.system($CMD)
+          - pattern: os.popen($CMD, ...)
+      - pattern-not: subprocess.$F("...", ..., shell=True, ...)
+      - pattern-not: os.system("...")
+      - pattern-not: os.popen("...", ...)
+
+  - id: own.python.secret-in-log
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A variable that looks like a secret is written to a log or to stdout.
+      Log that it is set, never its value.
+    metadata:
+      category: security
+      cwe: "CWE-532"
+    patterns:
+      - pattern-either:
+          - pattern: logging.$L(..., <... $SECRET ...>, ...)
+          - pattern: $LOGGER.$L(..., <... $SECRET ...>, ...)
+          - pattern: print(..., <... $SECRET ...>, ...)
+      - metavariable-regex:
+          metavariable: $L
+          regex: ^(debug|info|warning|error|exception|critical|log)$
+      - metavariable-regex:
+          metavariable: $SECRET
+          regex: (?i)^[a-z0-9_]*(password|passwd|secret|token|api_?key|credential)[a-z0-9_]*$
+      # Saying whether or how long a secret is does not reveal it.
+      - pattern-not: $ANY.$L(..., <... len($SECRET) ...>, ...)
+      - pattern-not: $ANY.$L(..., <... bool($SECRET) ...>, ...)
+      - pattern-not: print(..., <... len($SECRET) ...>, ...)

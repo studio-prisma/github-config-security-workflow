@@ -1,0 +1,77 @@
+name: zizmor
+description: >-
+  Audits the repository's workflows and actions with zizmor (template
+  injection, excessive permissions, persisted credentials, unpinned uses).
+  The binary comes from the zizmorcore/zizmor release and is verified against
+  a checksum pinned here. Runs offline: no token, no network audits.
+
+# Usage (in the lint job, after checkout):
+#
+#   - name: zizmor
+#     uses: studio-prisma/github-config-security-workflow/.github/actions/zizmor@<commit-sha> # vX.Y.Z
+#     with:
+#       enforce: "true"
+#
+# Exceptions: .github/zizmor.yml in the calling repository.
+
+inputs:
+  enforce:
+    description: '"true" fails the step on findings of at least min-severity, "false" only reports.'
+    required: false
+    default: "false"
+  min-severity:
+    description: Lowest severity that is reported (informational, low, medium, high).
+    required: false
+    default: "medium"
+
+runs:
+  using: composite
+  steps:
+    - name: Install zizmor
+      shell: bash
+      env:
+        # At least two weeks old when adopted; bump version and checksum together.
+        ZIZMOR_VERSION: "1.33.1"
+        ZIZMOR_SHA256: "3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43"
+      run: |
+        set -euo pipefail
+        dir="$RUNNER_TEMP/zizmor"
+        mkdir -p "$dir"
+        cd "$dir"
+        file="zizmor-x86_64-unknown-linux-gnu.tar.gz"
+        curl -sSfL -o "$file" "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/$file"
+        echo "${ZIZMOR_SHA256}  $file" | sha256sum -c -
+        tar -xzf "$file"
+        bin="$(find . -type f -name zizmor | head -n 1)"
+        [[ -n "$bin" ]] || { echo "::error::zizmor binary not found in the archive"; exit 1; }
+        mkdir -p bin
+        mv "$bin" bin/zizmor
+        chmod +x bin/zizmor
+
+    - name: zizmor
+      shell: bash
+      env:
+        ENFORCE: ${{ inputs.enforce }}
+        MIN_SEVERITY: ${{ inputs.min-severity }}
+        ZIZMOR_OFFLINE: "true"
+      run: |
+        set -uo pipefail
+        case "$MIN_SEVERITY" in
+          informational|low|medium|high) ;;
+          *) echo "::error::min-severity must be informational, low, medium or high"; exit 1 ;;
+        esac
+        # Called by its full path: nothing is added to PATH for later steps.
+        # `|| rc=$?`: the runner starts bash with -e, a plain failing command would end the step here.
+        rc=0
+        "$RUNNER_TEMP/zizmor/bin/zizmor" --offline --color=never --format=github \
+          --min-severity="$MIN_SEVERITY" . || rc=$?
+        # 0 = clean, 3 = nothing to audit, 11-14 = findings, 1 and 2 = zizmor itself failed.
+        case "$rc" in
+          0|3) exit 0 ;;
+          1|2) echo "::error::zizmor failed (exit $rc)"; exit "$rc" ;;
+        esac
+        if [[ "$ENFORCE" == "true" ]]; then
+          exit "$rc"
+        fi
+        echo "::warning::zizmor reported findings (exit $rc). Report only: enforce is not set."
+        exit 0

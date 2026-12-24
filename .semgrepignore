@@ -1,0 +1,2 @@
+# Test cases for the own Semgrep rules contain the patterns on purpose.
+rules/
