@@ -95,3 +95,17 @@ rules:
       - metavariable-regex:
           metavariable: $PROMPT
           regex: (?i)^\$[a-z0-9_]*prompt[a-z0-9_]*$
+      # One validating call around the raw value is not concatenation: the
+      # request input is the prompt itself, not foreign text inside one.
+      - pattern-not: $PROMPT = $F($_POST[...]);
+      - pattern-not: $PROMPT = $F($_POST[...] ?? $D);
+      - pattern-not: $PROMPT = $C::$F($_POST[...]);
+      - pattern-not: $PROMPT = $C::$F($_POST[...] ?? $D);
+      - pattern-not: $PROMPT = $F($_GET[...]);
+      - pattern-not: $PROMPT = $F($_GET[...] ?? $D);
+      - pattern-not: $PROMPT = $C::$F($_GET[...]);
+      - pattern-not: $PROMPT = $C::$F($_GET[...] ?? $D);
+      - pattern-not: $PROMPT = $F($_REQUEST[...]);
+      - pattern-not: $PROMPT = $F($_REQUEST[...] ?? $D);
+      - pattern-not: $PROMPT = $C::$F($_REQUEST[...]);
+      - pattern-not: $PROMPT = $C::$F($_REQUEST[...] ?? $D);

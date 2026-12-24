@@ -2,6 +2,7 @@
 import datetime as dt
 import importlib.util
 import sys
+import time
 import unittest
 from pathlib import Path
 
@@ -75,6 +76,20 @@ class JudgeTests(unittest.TestCase):
         for kind, name in (("npm", "../../etc/passwd"), ("pypi", "a/b?x=1"), ("composer", "a/b/../../c")):
             self.assertEqual(new_deps.judge(kind, name, 14, NOW, spy), ("bad", "not a valid package name"))
         self.assertEqual(calls, [])
+
+    def test_composer_name_pattern(self):
+        ok = ("monolog/monolog", "a/b", "symfony/polyfill-php80", "my.vendor/my_pkg--x", "a-b_c.d/e1")
+        bad = ("a", "/b", "a/", "a//b", "-a/b", "a-/b", "a/b-", "a/b---c", "a__b/c", "A/b", "a/b/c")
+        for name in ok:
+            self.assertTrue(new_deps.NAME["composer"].match(name), name)
+        for name in bad:
+            self.assertFalse(new_deps.NAME["composer"].match(name), name)
+
+    def test_composer_name_pattern_is_linear(self):
+        # Would take minutes with nested optional separators.
+        start = time.perf_counter()
+        self.assertFalse(new_deps.NAME["composer"].match("a" * 5000 + "/" + "a" * 5000 + "!"))
+        self.assertLess(time.perf_counter() - start, 1.0)
 
     def test_fetch_refuses_everything_but_the_registries(self):
         for url in ("file:///etc/passwd", "http://registry.npmjs.org/x", "https://example.org/x"):
