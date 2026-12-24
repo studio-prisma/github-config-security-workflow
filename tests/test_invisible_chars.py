@@ -1,4 +1,6 @@
 """Unit tests for the invisible-characters check. No network, throwaway git repositories."""
+import contextlib
+import io
 import subprocess
 import sys
 import tempfile
@@ -58,8 +60,12 @@ class ScanRepoTests(unittest.TestCase):
 
     def test_exit_code_follows_enforce(self):
         self.add("a.md", f"x{RLO}\n".encode())
-        self.assertEqual(check.main(["--root", str(self.root), "--enforce", "false"]), 0)
-        self.assertEqual(check.main(["--root", str(self.root), "--enforce", "true"]), 1)
+        # Output is swallowed: in CI the runner would turn it into annotations of the test job.
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(check.main(["--root", str(self.root), "--enforce", "false"]), 0)
+            self.assertEqual(check.main(["--root", str(self.root), "--enforce", "true"]), 1)
+        self.assertIn("::warning file=a.md,line=1,col=2::", out.getvalue())
+        self.assertIn("::error file=a.md,line=1,col=2::", out.getvalue())
 
 
 if __name__ == "__main__":
