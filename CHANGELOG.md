@@ -5,9 +5,35 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 
 ## [Unreleased]
 
+### Added
+
+- Input `identity-check` (default `true`). `false` skips the identity gate, for private
+  repositories where private names are allowed.
+- Input `semgrep-language-packs` (default `true`): Semgrep adds the rule packs for the languages
+  found in the repository (PHP, Python, JavaScript, TypeScript, Dockerfile, workflows) to
+  `semgrep-rules`. Rule pack names are validated before use.
+- Composite action `.github/actions/zizmor`: audits workflows and actions with zizmor 1.33.1,
+  binary verified against a pinned checksum, offline.
+- Composite action `.github/actions/invisible-chars`: reports bidi controls, zero-width and
+  Unicode tag characters in tracked text files.
+- Composite action `.github/actions/new-deps`: reports newly added dependencies that do not exist
+  in npm, Packagist or PyPI or were first published less than 14 days ago.
+- All three new actions only report by default; `enforce: "true"` makes them fail.
+- Unit tests for the check scripts, run in a `Tests` job that the gate depends on.
+- `release.yml`: manual run for an existing tag, tag pattern check, prereleases
+  (`v1.2.3-rc.1`, notes from `[Unreleased]`).
+- `tools/semgrep_lock.py` regenerates the hash-pinned Semgrep requirements.
+
 ### Changed
 
-- SECURITY.md: supported version is 1.2.x.
+- SECURITY.md: supported version is 1.4.x.
+- gitleaks and TruffleHog run in one job, `Secrets (gitleaks + TruffleHog)`: one billed runner
+  minute less per run. TruffleHog still runs when gitleaks has failed. Repositories that require
+  the old job names `gitleaks` or `TruffleHog (verified)` as status checks must switch to the gate.
+- Semgrep and its 65 dependencies are installed with `pip --require-hashes`.
+- Checkouts no longer keep the token (`persist-credentials: false`).
+- `release.yml` never edits a release after creating it and leaves an existing release alone, so
+  it works with immutable releases. The workflow token is read-only outside the release job.
 
 ## [1.2.1] - 2026-11-28
 

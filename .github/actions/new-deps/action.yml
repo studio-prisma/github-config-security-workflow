@@ -1,0 +1,51 @@
+name: New dependencies
+description: >-
+  Checks every dependency that a change adds for the first time: it must exist
+  in its registry (npm, Packagist, PyPI) and must have been first published at
+  least min-age-days ago. Guards against invented package names and packages
+  published days before they are pulled in.
+
+# Usage (in the lint job; the checkout needs the base commit, so fetch-depth: 0):
+#
+#   - name: New dependencies
+#     uses: studio-prisma/github-config-security-workflow/.github/actions/new-deps@<commit-sha> # vX.Y.Z
+#     with:
+#       enforce: "true"
+#
+# Talks to registry.npmjs.org, repo.packagist.org and pypi.org. A registry that
+# cannot be reached is a warning, never a failure.
+
+inputs:
+  enforce:
+    description: '"true" fails the step on a finding, "false" only reports.'
+    required: false
+    default: "false"
+  min-age-days:
+    description: Minimum age of a package's first release in days.
+    required: false
+    default: "14"
+
+runs:
+  using: composite
+  steps:
+    - name: New dependencies
+      shell: bash
+      env:
+        ENFORCE: ${{ inputs.enforce }}
+        MIN_AGE: ${{ inputs.min-age-days }}
+        EVENT: ${{ github.event_name }}
+        PR_BASE: ${{ github.event.pull_request.base.sha }}
+        PUSH_BEFORE: ${{ github.event.before }}
+      run: |
+        set -euo pipefail
+        base=""
+        case "$EVENT" in
+          pull_request) base="$PR_BASE" ;;
+          push)         base="$PUSH_BEFORE" ;;
+        esac
+        if [[ "$ENFORCE" != "true" ]]; then ENFORCE=false; fi
+        if [[ ! "$MIN_AGE" =~ ^[0-9]{1,4}$ ]]; then
+          echo "::error::min-age-days must be a number"
+          exit 1
+        fi
+        python3 "$GITHUB_ACTION_PATH/check.py" --base "$base" --min-age-days "$MIN_AGE" --enforce "$ENFORCE"

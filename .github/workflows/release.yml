@@ -1,47 +1,101 @@
 name: Release
 
+# Every version tag gets a GitHub release with notes ("tagged means released").
+# No third-party action: the preinstalled gh CLI creates the release. The tag
+# itself (and its signature) is only read, never changed.
+#
+# The release is created in one step and never edited afterwards, so the
+# workflow keeps working with immutable releases switched on. A release that
+# already exists is left alone.
+
 on:
   push:
     tags:
-      - 'v*'
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag, e.g. v1.2.3
+        required: true
+        type: string
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   release:
+    name: GitHub release
     runs-on: ubuntu-latest
-    env:
-      TAG: ${{ github.ref_name }}
-      GH_TOKEN: ${{ github.token }}
+    permissions:
+      contents: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # Version gate. CHANGELOG.md is the single source of the version: the
-      # newest released section must match the tag.
-      - name: Verify CHANGELOG version matches the tag
+      # Event values only via env and checked against a pattern, never
+      # interpolated into the script.
+      - name: Resolve tag
+        id: tag
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          VERSION="${TAG#v}"
-          LATEST=$(grep -oE '^## \[[0-9]+\.[0-9]+\.[0-9]+\]' CHANGELOG.md | head -1 | tr -d '#[] ')
-          if [ "$LATEST" != "$VERSION" ]; then
-            echo "::error::CHANGELOG.md declares '$LATEST' as newest release but the tag is '$VERSION'."
+          if [[ "$EVENT" == "workflow_dispatch" ]]; then TAG="$INPUT_TAG"; else TAG="$GITHUB_REF_NAME"; fi
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Not a version tag: $TAG"
             exit 1
           fi
-          echo "Version $VERSION confirmed."
+          echo "name=$TAG" >> "$GITHUB_OUTPUT"
 
-      - name: Extract CHANGELOG section for this version
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.tag.outputs.name }}
+          persist-credentials: false
+
+      # Version gate. CHANGELOG.md is the single source of the version: for a
+      # stable tag the newest released section must match the tag. A prerelease
+      # (v1.2.3-rc.1) takes its notes from [Unreleased].
+      - name: Notes from CHANGELOG
+        env:
+          TAG: ${{ steps.tag.outputs.name }}
         run: |
           set -euo pipefail
           VERSION="${TAG#v}"
-          awk -v v="$VERSION" '
-            $0 ~ "^## \\["v"\\]" { found=1; next }
+          SECTION="$VERSION"
+          if [[ "$TAG" == *-* ]]; then
+            SECTION="Unreleased"
+          else
+            LATEST=$(grep -oE '^## \[[0-9]+\.[0-9]+\.[0-9]+\]' CHANGELOG.md | head -1 | tr -d '#[] ')
+            if [[ "$LATEST" != "$VERSION" ]]; then
+              echo "::error::CHANGELOG.md declares '$LATEST' as newest release but the tag is '$VERSION'."
+              exit 1
+            fi
+          fi
+          SECTION="$SECTION" awk '
+            index($0, "## [" ENVIRON["SECTION"] "]") == 1 { found=1; next }
             found && /^## \[/ { exit }
             found { print }
-          ' CHANGELOG.md > notes.md
-          [ -s notes.md ] || { echo "::error::No CHANGELOG section for $TAG"; exit 1; }
+          ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            echo "::error::No CHANGELOG notes for $TAG (section [$SECTION] is empty or missing)."
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/notes.md"
 
       # No build artifact: callers reference the workflow by commit.
-      - name: Create GitHub Release
-        run: gh release create "$TAG" --title "$TAG" --notes-file notes.md --verify-tag
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::notice::Release $TAG already exists and is left unchanged."
+            exit 0
+          fi
+          args=(--title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag)
+          if [[ "$TAG" == *-* ]]; then args+=(--prerelease); fi
+          gh release create "$TAG" "${args[@]}"

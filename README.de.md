@@ -41,7 +41,9 @@ Dependabot (Ökosystem `github-actions`) schlägt Updates vor.
 
 | Eingabe | Standard | Bedeutung |
 |---|---|---|
-| `semgrep-rules` | `p/security-audit` | Semgrep-Regelpakete, durch Leerzeichen getrennt |
+| `semgrep-rules` | `p/security-audit` | Semgrep-Regelpakete, die immer laufen, durch Leerzeichen getrennt |
+| `semgrep-language-packs` | `true` | ergänzt die Pakete der gefundenen Sprachen: PHP (`p/php`, `p/phpcs-security-audit`), Python, JavaScript, TypeScript, Dockerfile, Workflows (`p/github-actions`) |
+| `identity-check` | `true` | Identitäts-Gate ausführen. `false` nur in privaten Repositories, in denen private Namen erlaubt sind |
 | `dockerfile` | leer | Dockerfile, das gebaut und gescannt wird; leer = kein Image-Scan |
 | `docker-context` | `.` | Build-Kontext für den Image-Scan |
 
@@ -81,18 +83,37 @@ Release-Tags gepinnt:
 
 Sie lädt actionlint aus dem offiziellen Release und prüft die Prüfsumme.
 
+## Weitere Prüfungen
+
+Drei weitere Composite-Actions für den Lint-Job. Jede kennt `enforce` (Standard `"false"`:
+Funde erscheinen als Warnung, der Schritt bleibt grün). `enforce: "true"` setzen, sobald das
+Repository sauber ist.
+
+| Action | Meldet | Ausnahmen |
+|---|---|---|
+| `zizmor` | Workflow- und Action-Probleme aus [zizmor](https://github.com/zizmorcore/zizmor): Template-Injection, zu weite Rechte, gespeicherte Zugangsdaten. Läuft offline, `min-severity` steht auf `medium` | `.github/zizmor.yml` |
+| `invisible-chars` | Bidi-Steuerzeichen, Zeichen ohne Breite und Unicode-Tag-Zeichen in versionierten Textdateien. Damit lassen sich Anweisungen vor dem Reviewer verstecken, die ein KI-Agent trotzdem liest | `.invisibleignore`, ein Muster je Zeile |
+| `new-deps` | Abhängigkeiten, die eine Änderung erstmals einführt (`package.json`, `composer.json`, `requirements*.txt`, `pyproject.toml`) und die es in der Registry nicht gibt oder die vor weniger als `min-age-days` (14) Tagen erstmals erschienen sind | keine: warten oder ein anderes Paket wählen |
+
+`new-deps` braucht den Basis-Commit, also Checkout mit `fetch-depth: 0`. Die Action fragt
+registry.npmjs.org, repo.packagist.org und pypi.org; ist eine Registry nicht erreichbar, gibt es
+eine Warnung, nie einen Fehlschlag. Aufruf-Beispiele stehen in der englischen README.
+
 ## Lieferkette
 
 - Scanner-Versionen sind fest und bei Übernahme mindestens zwei Wochen alt
 - Binaries werden gegen die Prüfsummen-Datei ihres Releases geprüft
 - keine Actions von Dritten, nur `actions/checkout` und `actions/setup-python`, beide per Commit-ID gepinnt
+- Semgrep und alle Abhängigkeiten werden mit `pip --require-hashes` installiert; die Liste steht in
+  `security.yml` und wird mit `tools/semgrep_lock.py` neu erzeugt
+- Checkouts behalten das Token nicht (`persist-credentials: false`)
 - der Workflow fordert `contents: read` an; das einzige Secret, das er annimmt, ist
   das Identitäts-Muster, genutzt in einem Schritt
 
 Bekannte Grenzen: Die Prüfsummen-Datei stammt aus demselben Release wie das
 Binary; sie schützt vor beschädigten Downloads, nicht vor einem kompromittierten
-Release. Semgrep wird per pip ohne hash-gepinnte Abhängigkeiten installiert.
-Ein Ausfall der Semgrep-Regel-Registry lässt den Semgrep-Job scheitern.
+Release. Die Semgrep-Regelpakete kommen zur Laufzeit aus der Semgrep-Registry und
+sind nicht gepinnt; ein Ausfall der Registry lässt den Semgrep-Job scheitern.
 
 ## Lizenz
 

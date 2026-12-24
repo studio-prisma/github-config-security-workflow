@@ -1,0 +1,32 @@
+name: Invisible characters
+description: >-
+  Reports bidi controls, zero-width characters and Unicode tag characters in
+  tracked text files. They can hide instructions from a reviewer while an AI
+  agent still reads them. Prints file:line:col and the code point only.
+
+# Usage (in the lint job, after checkout):
+#
+#   - name: Invisible characters
+#     uses: studio-prisma/github-config-security-workflow/.github/actions/invisible-chars@<commit-sha> # vX.Y.Z
+#     with:
+#       enforce: "true"
+#
+# Exceptions: one glob per line in .invisibleignore.
+
+inputs:
+  enforce:
+    description: '"true" fails the step on a finding, "false" only reports.'
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Invisible characters
+      shell: bash
+      env:
+        ENFORCE: ${{ inputs.enforce }}
+      run: |
+        set -euo pipefail
+        if [[ "$ENFORCE" != "true" ]]; then ENFORCE=false; fi
+        python3 "$GITHUB_ACTION_PATH/check.py" --enforce "$ENFORCE"

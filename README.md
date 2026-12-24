@@ -11,7 +11,7 @@ scanners and makes each of them a blocking check:
 | [gitleaks](https://github.com/gitleaks/gitleaks) | any finding in the full git history | `.gitleaks.toml`, `.gitleaksignore` |
 | [TruffleHog](https://github.com/trufflesecurity/trufflehog) | keys that are verified live as still valid | none: rotate the key |
 | [Trivy](https://github.com/aquasecurity/trivy) | HIGH/CRITICAL with a fix available (dependencies, misconfiguration, optional image) | `.trivyignore.yaml` with `statement` and `expired_at` |
-| [Semgrep](https://github.com/semgrep/semgrep) | **new** findings against the previous commit or the PR base | `# nosemgrep: <rule-id>` with a reason |
+| [Semgrep](https://github.com/semgrep/semgrep) | **new** findings against the previous commit or the PR base; rule packs for the languages in the repository are added automatically | `# nosemgrep: <rule-id>` with a reason |
 
 ## Requirements
 
@@ -28,7 +28,6 @@ jobs:
   security:
     uses: studio-prisma/github-config-security-workflow/.github/workflows/security.yml@<commit-sha> # vX.Y.Z
     with:
-      semgrep-rules: "p/php p/security-audit"   # Python: "p/python p/security-audit"
       dockerfile: Dockerfile                    # omit = no image scan
     secrets:
       identity-pattern: ${{ secrets.IDENTITY_PATTERN }}
@@ -41,7 +40,9 @@ Always pin to the **commit** of a release tag, never to a branch. Dependabot
 
 | Input | Default | Meaning |
 |---|---|---|
-| `semgrep-rules` | `p/security-audit` | Semgrep rule packs, space separated |
+| `semgrep-rules` | `p/security-audit` | Semgrep rule packs that always run, space separated |
+| `semgrep-language-packs` | `true` | add the packs for the languages found: PHP (`p/php`, `p/phpcs-security-audit`), Python, JavaScript, TypeScript, Dockerfile, workflows (`p/github-actions`) |
+| `identity-check` | `true` | run the identity gate. `false` only in private repositories, where private names are allowed |
 | `dockerfile` | empty | Dockerfile to build and scan; empty skips the image scan |
 | `docker-context` | `.` | build context for the image scan |
 
@@ -81,18 +82,46 @@ well:
 
 It downloads actionlint from the official release and verifies the checksum.
 
+## Additional checks
+
+Three more composite actions for the lint job. Each takes `enforce` (default `"false"`:
+findings are reported as warnings and the step stays green). Set `enforce: "true"` once
+the repository is clean.
+
+```yaml
+      - name: zizmor
+        uses: studio-prisma/github-config-security-workflow/.github/actions/zizmor@<commit-sha> # vX.Y.Z
+      - name: Invisible characters
+        uses: studio-prisma/github-config-security-workflow/.github/actions/invisible-chars@<commit-sha> # vX.Y.Z
+      - name: New dependencies
+        uses: studio-prisma/github-config-security-workflow/.github/actions/new-deps@<commit-sha> # vX.Y.Z
+```
+
+| Action | Reports | Exceptions |
+|---|---|---|
+| `zizmor` | workflow and action problems from [zizmor](https://github.com/zizmorcore/zizmor): template injection, excessive permissions, persisted credentials. Runs offline, `min-severity` defaults to `medium` | `.github/zizmor.yml` |
+| `invisible-chars` | bidi controls, zero-width and Unicode tag characters in tracked text files. They can hide instructions from a reviewer while an AI agent still reads them | `.invisibleignore`, one glob per line |
+| `new-deps` | dependencies a change adds for the first time (`package.json`, `composer.json`, `requirements*.txt`, `pyproject.toml`) that do not exist in the registry or were first published less than `min-age-days` (14) ago | none: wait, or pick another package |
+
+`new-deps` needs the base commit, so check out with `fetch-depth: 0`. It asks
+registry.npmjs.org, repo.packagist.org and pypi.org; a registry that cannot be reached is a
+warning, never a failure.
+
 ## Supply chain
 
 - scanner versions are pinned and at least two weeks old when adopted
 - binaries are verified against the checksum file of their release
 - no third-party actions; only `actions/checkout` and `actions/setup-python`, both pinned to commit SHAs
+- Semgrep and all of its dependencies are installed with `pip --require-hashes`; the list lives in
+  `security.yml` and is regenerated with `tools/semgrep_lock.py`
+- checkouts do not keep the token (`persist-credentials: false`)
 - the workflow requests `contents: read`; the only secret it accepts is the
   identity pattern, used in one step
 
 Known limits: the checksum file comes from the same release as the binary, so it
 protects against corrupted downloads, not against a compromised release.
-Semgrep is installed via pip without hash-pinned dependencies. An outage of the
-Semgrep rule registry fails the Semgrep job.
+The Semgrep rule packs are fetched from the Semgrep registry at run time and are
+not pinned; an outage of the registry fails the Semgrep job.
 
 ## License
 
