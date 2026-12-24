@@ -53,3 +53,9 @@ $systemPrompt .= $_GET['hint'];
 $prompt = "Summarise the ticket in the <ticket> block.";
 // ok: own.php.llm-prompt-with-request-input
 $title = "Ticket: " . $_POST['subject'];
+// ok: own.php.llm-prompt-with-request-input
+$prompt = self::promptText($_POST['prompt'] ?? '');
+// ok: own.php.llm-prompt-with-request-input
+$prompt = validate_prompt($_POST['prompt']);
+// ruleid: own.php.llm-prompt-with-request-input
+$prompt = clean("Answer this: " . $_POST['question']);

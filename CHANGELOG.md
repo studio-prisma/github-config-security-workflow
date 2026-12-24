@@ -5,6 +5,24 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-24
+
+### Added
+
+- Input `semgrep-exclude-rules`: Semgrep rule ids that do not run in the calling repository,
+  for rules that only produce false positives there. Ids are validated before use.
+
+### Changed
+
+- Own rule `own.php.llm-prompt-with-request-input` no longer reports a single validating call
+  around the raw request value (`$prompt = validate($_POST['prompt'])`): there the request
+  input is the prompt itself, nothing is concatenated.
+
+### Fixed
+
+- `new-deps`: the pattern for Composer package names could backtrack polynomially on a crafted
+  name. Same names accepted, now in linear time.
+
 ## [1.4.0] - 2026-12-24
 
 ### Added

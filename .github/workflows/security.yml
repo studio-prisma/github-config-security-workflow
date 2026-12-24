@@ -41,6 +41,13 @@ on:
         description: Add the rules that ship with this workflow (rules/ in its repository)
         type: boolean
         default: true
+      semgrep-exclude-rules:
+        description: >-
+          Semgrep rule ids that do not run in this repository, space separated.
+          Full ids as Semgrep prints them. For rules that only produce false
+          positives there; give the reason next to the input in the caller.
+        type: string
+        default: ""
       sarif-upload:
         description: >-
           Upload the results of a full Semgrep scan to GitHub code scanning. Needs
@@ -429,6 +436,7 @@ jobs:
           RULES: ${{ inputs.semgrep-rules }}
           LANGUAGE_PACKS: ${{ inputs.semgrep-language-packs }}
           OWN_RULES: ${{ inputs.semgrep-own-rules }}
+          EXCLUDE_RULES: ${{ inputs.semgrep-exclude-rules }}
           EVENT: ${{ github.event_name }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
@@ -575,6 +583,20 @@ jobs:
                 - metavariable-regex:
                     metavariable: $PROMPT
                     regex: (?i)^\$[a-z0-9_]*prompt[a-z0-9_]*$
+                # One validating call around the raw value is not concatenation: the
+                # request input is the prompt itself, not foreign text inside one.
+                - pattern-not: $PROMPT = $F($_POST[...]);
+                - pattern-not: $PROMPT = $F($_POST[...] ?? $D);
+                - pattern-not: $PROMPT = $C::$F($_POST[...]);
+                - pattern-not: $PROMPT = $C::$F($_POST[...] ?? $D);
+                - pattern-not: $PROMPT = $F($_GET[...]);
+                - pattern-not: $PROMPT = $F($_GET[...] ?? $D);
+                - pattern-not: $PROMPT = $C::$F($_GET[...]);
+                - pattern-not: $PROMPT = $C::$F($_GET[...] ?? $D);
+                - pattern-not: $PROMPT = $F($_REQUEST[...]);
+                - pattern-not: $PROMPT = $F($_REQUEST[...] ?? $D);
+                - pattern-not: $PROMPT = $C::$F($_REQUEST[...]);
+                - pattern-not: $PROMPT = $C::$F($_REQUEST[...] ?? $D);
             - id: own.python.shell-true-with-variable
               languages: [python]
               severity: WARNING
@@ -621,6 +643,15 @@ jobs:
           OWN_RULES
             args+=(--config "$RUNNER_TEMP/own-rules.yml")
           fi
+          for x in $EXCLUDE_RULES; do
+            # Rule ids only: nothing that could be read as a path or an option.
+            if [[ ! "$x" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+              echo "::error::Not a Semgrep rule id: $x"
+              exit 2
+            fi
+            args+=(--exclude-rule "$x")
+          done
+          if [[ -n "$EXCLUDE_RULES" ]]; then echo "Excluded rules: $EXCLUDE_RULES"; fi
           if [[ -n "$base" ]]; then
             mode="new findings since ${base:0:7} (blocking)"
             semgrep scan "${args[@]}" --metrics=off --baseline-commit "$base" --error \

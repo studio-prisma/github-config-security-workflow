@@ -27,7 +27,7 @@ import urllib.request
 
 NAME = {
     "npm": re.compile(r"^(@[a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~-]*$", re.I),
-    "composer": re.compile(r"^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$"),
+    "composer": re.compile(r"^[a-z0-9]+([_.-][a-z0-9]+)*/[a-z0-9]+((?:[_.]|-{1,2})[a-z0-9]+)*$"),
     "pypi": re.compile(r"^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$", re.I),
 }
 SKIP_DIRS = ("node_modules/", "vendor/", ".venv/", "venv/")
