@@ -433,6 +433,9 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
+          # +e: the runner starts bash with -e, but the summary below must be
+          # written when semgrep exits non-zero as well.
+          set +e
           set -uo pipefail
           base=""
           case "$EVENT" in

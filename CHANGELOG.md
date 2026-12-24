@@ -41,6 +41,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
   the old job names `gitleaks` or `TruffleHog (verified)` as status checks must switch to the gate.
 - Semgrep and its 65 dependencies are installed with `pip --require-hashes`.
 - Checkouts no longer keep the token (`persist-credentials: false`).
+- The actionlint action no longer adds a directory to `PATH`; it calls the binary by its full path.
 - Token permissions are set per job instead of once for the workflow, so that the Semgrep job can
   take over `security-events: write` from the caller. Callers that set no `permissions` at all
   should set `contents: read`.

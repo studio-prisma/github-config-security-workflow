@@ -47,7 +47,6 @@ runs:
         mkdir -p bin
         mv "$bin" bin/zizmor
         chmod +x bin/zizmor
-        echo "$dir/bin" >> "$GITHUB_PATH"
 
     - name: zizmor
       shell: bash
@@ -61,8 +60,11 @@ runs:
           informational|low|medium|high) ;;
           *) echo "::error::min-severity must be informational, low, medium or high"; exit 1 ;;
         esac
-        zizmor --offline --color=never --format=github --min-severity="$MIN_SEVERITY" .
-        rc=$?
+        # Called by its full path: nothing is added to PATH for later steps.
+        # `|| rc=$?`: the runner starts bash with -e, a plain failing command would end the step here.
+        rc=0
+        "$RUNNER_TEMP/zizmor/bin/zizmor" --offline --color=never --format=github \
+          --min-severity="$MIN_SEVERITY" . || rc=$?
         # 0 = clean, 3 = nothing to audit, 11-14 = findings, 1 and 2 = zizmor itself failed.
         case "$rc" in
           0|3) exit 0 ;;
