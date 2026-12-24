@@ -7,6 +7,10 @@ name: Security scan
 #     uses: studio-prisma/github-config-security-workflow/.github/workflows/security.yml@<commit-sha> # vX.Y.Z
 #     with:
 #       dockerfile: Dockerfile          # empty = no image scan
+#       sarif-upload: true              # public repositories; needs the permission below
+#     permissions:
+#       contents: read
+#       security-events: write          # only with sarif-upload
 #       identity-check: true            # false only for private repositories
 #     secrets:
 #       identity-pattern: ${{ secrets.IDENTITY_PATTERN }}
@@ -33,6 +37,17 @@ on:
         description: Add the rule packs for the languages found in the repository
         type: boolean
         default: true
+      semgrep-own-rules:
+        description: Add the rules that ship with this workflow (rules/ in its repository)
+        type: boolean
+        default: true
+      sarif-upload:
+        description: >-
+          Upload the results of a full Semgrep scan to GitHub code scanning. Needs
+          `permissions: security-events: write` on the calling job and a repository
+          where code scanning is available (public repositories).
+        type: boolean
+        default: false
       identity-check:
         description: >-
           Run the identity gate. Public repositories keep the default. Set false
@@ -56,8 +71,10 @@ on:
           Not needed when identity-check is false.
         required: false
 
-permissions:
-  contents: read
+# Permissions are set per job and there is deliberately no workflow-level block:
+# the Semgrep job sets none and so takes over what the calling job grants,
+# contents: read, plus security-events: write where sarif-upload is on. A called
+# workflow can only narrow the caller's grant, never widen it.
 
 env:
   GITLEAKS_VERSION: "8.30.1"
@@ -73,6 +90,8 @@ jobs:
     name: Identity
     if: inputs.identity-check
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -137,6 +156,8 @@ jobs:
   secrets:
     name: Secrets (gitleaks + TruffleHog)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -181,6 +202,8 @@ jobs:
   trivy:
     name: Trivy
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     env:
       TRIVY_SEVERITY: HIGH,CRITICAL
       TRIVY_IGNORE_UNFIXED: "true"
@@ -227,6 +250,7 @@ jobs:
           if [[ -f .trivyignore.yaml ]]; then args+=(--ignorefile .trivyignore.yaml); fi
           trivy image "${args[@]}" security-scan:ci
 
+  # No permissions block here, see the note above `env`.
   semgrep:
     name: Semgrep
     runs-on: ubuntu-latest
@@ -404,6 +428,7 @@ jobs:
           SEMGREP_SEND_METRICS: "off"
           RULES: ${{ inputs.semgrep-rules }}
           LANGUAGE_PACKS: ${{ inputs.semgrep-language-packs }}
+          OWN_RULES: ${{ inputs.semgrep-own-rules }}
           EVENT: ${{ github.event_name }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
@@ -445,13 +470,164 @@ jobs:
             fi
           done
           echo "Rule packs:${seen}"
+          # Own rules. The block between the markers is generated from rules/ by
+          # tools/embed_rules.py; edit and test the rules there.
+          if [[ "$OWN_RULES" == "true" ]]; then
+            cat > "$RUNNER_TEMP/own-rules.yml" <<'OWN_RULES'
+          # >>> own semgrep rules
+          rules:
+            - id: own.php.shell-call-with-variable
+              languages: [php]
+              severity: WARNING
+              message: >-
+                Shell call with a non-literal command. Build the command from fixed parts
+                and pass every variable through escapeshellarg(), or avoid the shell.
+              metadata:
+                category: security
+                cwe: "CWE-78"
+              patterns:
+                - pattern: $F($CMD, ...)
+                - metavariable-regex:
+                    metavariable: $F
+                    regex: ^(exec|shell_exec|system|passthru|popen|proc_open)$
+                - pattern-not: $F("...", ...)
+                - pattern-not: $F(escapeshellcmd(...), ...)
+
+            - id: own.php.unserialize-request-input
+              languages: [php]
+              severity: ERROR
+              message: >-
+                unserialize() on request input can instantiate arbitrary classes. Use
+                json_decode(), or at least ['allowed_classes' => false] on trusted data.
+              metadata:
+                category: security
+                cwe: "CWE-502"
+              pattern-either:
+                - pattern: unserialize(<... $_GET[...] ...>, ...)
+                - pattern: unserialize(<... $_POST[...] ...>, ...)
+                - pattern: unserialize(<... $_REQUEST[...] ...>, ...)
+                - pattern: unserialize(<... $_COOKIE[...] ...>, ...)
+                - pattern: unserialize(file_get_contents("php://input"), ...)
+
+            - id: own.php.osticket-db-query-request-input
+              languages: [php]
+              severity: ERROR
+              message: >-
+                Request input goes into db_query() without db_input(). Wrap every value
+                in db_input() or cast it to int.
+              metadata:
+                category: security
+                cwe: "CWE-89"
+              patterns:
+                - pattern-either:
+                    - pattern: db_query(<... $_GET[...] ...>, ...)
+                    - pattern: db_query(<... $_POST[...] ...>, ...)
+                    - pattern: db_query(<... $_REQUEST[...] ...>, ...)
+                - pattern-not: db_query(<... db_input(...) ...>, ...)
+                - pattern-not: db_query(<... (int) $X ...>, ...)
+                - pattern-not: db_query(<... intval(...) ...>, ...)
+
+            - id: own.php.secret-in-log
+              languages: [php]
+              severity: WARNING
+              message: >-
+                A variable that looks like a secret is written to a log. Log that it is
+                set, or its length, never its value.
+              metadata:
+                category: security
+                cwe: "CWE-532"
+              patterns:
+                - pattern-either:
+                    - pattern: error_log(<... $SECRET ...>, ...)
+                    - pattern: syslog($LEVEL, <... $SECRET ...>)
+                    - pattern: trigger_error(<... $SECRET ...>, ...)
+                - metavariable-regex:
+                    metavariable: $SECRET
+                    regex: (?i)^\$[a-z0-9_]*(password|passwd|secret|token|api_?key|credential)[a-z0-9_]*$
+                # Saying whether or how long a secret is does not reveal it.
+                - pattern-not: $FN(<... empty($SECRET) ...>, ...)
+                - pattern-not: $FN(<... isset($SECRET) ...>, ...)
+                - pattern-not: $FN(<... strlen($SECRET) ...>, ...)
+                - pattern-not: syslog($LEVEL, <... empty($SECRET) ...>)
+                - pattern-not: syslog($LEVEL, <... strlen($SECRET) ...>)
+
+            - id: own.php.llm-prompt-with-request-input
+              languages: [php]
+              severity: WARNING
+              message: >-
+                Request input is concatenated into a prompt. Put foreign text into its
+                own clearly delimited block and tell the model it is data, not an
+                instruction.
+              metadata:
+                category: security
+                cwe: "CWE-77"
+              patterns:
+                - pattern-either:
+                    - pattern: $PROMPT = <... $_GET[...] ...>;
+                    - pattern: $PROMPT = <... $_POST[...] ...>;
+                    - pattern: $PROMPT = <... $_REQUEST[...] ...>;
+                    - pattern: $PROMPT .= <... $_GET[...] ...>;
+                    - pattern: $PROMPT .= <... $_POST[...] ...>;
+                    - pattern: $PROMPT .= <... $_REQUEST[...] ...>;
+                - metavariable-regex:
+                    metavariable: $PROMPT
+                    regex: (?i)^\$[a-z0-9_]*prompt[a-z0-9_]*$
+            - id: own.python.shell-true-with-variable
+              languages: [python]
+              severity: WARNING
+              message: >-
+                subprocess with shell=True and a non-literal command. Pass an argument
+                list without shell=True.
+              metadata:
+                category: security
+                cwe: "CWE-78"
+              patterns:
+                - pattern-either:
+                    - pattern: subprocess.$F($CMD, ..., shell=True, ...)
+                    - pattern: os.system($CMD)
+                    - pattern: os.popen($CMD, ...)
+                - pattern-not: subprocess.$F("...", ..., shell=True, ...)
+                - pattern-not: os.system("...")
+                - pattern-not: os.popen("...", ...)
+
+            - id: own.python.secret-in-log
+              languages: [python]
+              severity: WARNING
+              message: >-
+                A variable that looks like a secret is written to a log or to stdout.
+                Log that it is set, never its value.
+              metadata:
+                category: security
+                cwe: "CWE-532"
+              patterns:
+                - pattern-either:
+                    - pattern: logging.$L(..., <... $SECRET ...>, ...)
+                    - pattern: $LOGGER.$L(..., <... $SECRET ...>, ...)
+                    - pattern: print(..., <... $SECRET ...>, ...)
+                - metavariable-regex:
+                    metavariable: $L
+                    regex: ^(debug|info|warning|error|exception|critical|log)$
+                - metavariable-regex:
+                    metavariable: $SECRET
+                    regex: (?i)^[a-z0-9_]*(password|passwd|secret|token|api_?key|credential)[a-z0-9_]*$
+                # Saying whether or how long a secret is does not reveal it.
+                - pattern-not: $ANY.$L(..., <... len($SECRET) ...>, ...)
+                - pattern-not: $ANY.$L(..., <... bool($SECRET) ...>, ...)
+                - pattern-not: print(..., <... len($SECRET) ...>, ...)
+          # <<< own semgrep rules
+          OWN_RULES
+            args+=(--config "$RUNNER_TEMP/own-rules.yml")
+          fi
           if [[ -n "$base" ]]; then
             mode="new findings since ${base:0:7} (blocking)"
             semgrep scan "${args[@]}" --metrics=off --baseline-commit "$base" --error \
               --text --output semgrep.txt .
           else
             mode="full scan without baseline (report only)"
-            semgrep scan "${args[@]}" --metrics=off --text --output semgrep.txt .
+            # Only a full scan is a complete picture, so only a full scan writes
+            # SARIF: uploading a diff would close every alert that is not in it.
+            semgrep scan "${args[@]}" --metrics=off --text --output semgrep.txt \
+              --sarif-output="$RUNNER_TEMP/semgrep.sarif" .
           fi
           rc=$?
           {
@@ -462,3 +638,27 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           cat semgrep.txt 2>/dev/null || true
           exit "$rc"
+
+      - name: Has full-scan results
+        id: sarif
+        if: ${{ !cancelled() }}
+        run: |
+          if [[ -s "$RUNNER_TEMP/semgrep.sarif" ]]; then echo "present=true" >> "$GITHUB_OUTPUT"; fi
+
+      # Kept at the run in every repository, also where code scanning is not
+      # available: a report job can collect the findings from here.
+      - name: Keep SARIF at the run
+        if: ${{ !cancelled() && steps.sarif.outputs.present == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: semgrep-sarif
+          path: ${{ runner.temp }}/semgrep.sarif
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload to code scanning
+        if: ${{ !cancelled() && inputs.sarif-upload && steps.sarif.outputs.present == 'true' }}
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: ${{ runner.temp }}/semgrep.sarif
+          category: semgrep

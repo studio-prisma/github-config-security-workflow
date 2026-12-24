@@ -1,0 +1,97 @@
+rules:
+  - id: own.php.shell-call-with-variable
+    languages: [php]
+    severity: WARNING
+    message: >-
+      Shell call with a non-literal command. Build the command from fixed parts
+      and pass every variable through escapeshellarg(), or avoid the shell.
+    metadata:
+      category: security
+      cwe: "CWE-78"
+    patterns:
+      - pattern: $F($CMD, ...)
+      - metavariable-regex:
+          metavariable: $F
+          regex: ^(exec|shell_exec|system|passthru|popen|proc_open)$
+      - pattern-not: $F("...", ...)
+      - pattern-not: $F(escapeshellcmd(...), ...)
+
+  - id: own.php.unserialize-request-input
+    languages: [php]
+    severity: ERROR
+    message: >-
+      unserialize() on request input can instantiate arbitrary classes. Use
+      json_decode(), or at least ['allowed_classes' => false] on trusted data.
+    metadata:
+      category: security
+      cwe: "CWE-502"
+    pattern-either:
+      - pattern: unserialize(<... $_GET[...] ...>, ...)
+      - pattern: unserialize(<... $_POST[...] ...>, ...)
+      - pattern: unserialize(<... $_REQUEST[...] ...>, ...)
+      - pattern: unserialize(<... $_COOKIE[...] ...>, ...)
+      - pattern: unserialize(file_get_contents("php://input"), ...)
+
+  - id: own.php.osticket-db-query-request-input
+    languages: [php]
+    severity: ERROR
+    message: >-
+      Request input goes into db_query() without db_input(). Wrap every value
+      in db_input() or cast it to int.
+    metadata:
+      category: security
+      cwe: "CWE-89"
+    patterns:
+      - pattern-either:
+          - pattern: db_query(<... $_GET[...] ...>, ...)
+          - pattern: db_query(<... $_POST[...] ...>, ...)
+          - pattern: db_query(<... $_REQUEST[...] ...>, ...)
+      - pattern-not: db_query(<... db_input(...) ...>, ...)
+      - pattern-not: db_query(<... (int) $X ...>, ...)
+      - pattern-not: db_query(<... intval(...) ...>, ...)
+
+  - id: own.php.secret-in-log
+    languages: [php]
+    severity: WARNING
+    message: >-
+      A variable that looks like a secret is written to a log. Log that it is
+      set, or its length, never its value.
+    metadata:
+      category: security
+      cwe: "CWE-532"
+    patterns:
+      - pattern-either:
+          - pattern: error_log(<... $SECRET ...>, ...)
+          - pattern: syslog($LEVEL, <... $SECRET ...>)
+          - pattern: trigger_error(<... $SECRET ...>, ...)
+      - metavariable-regex:
+          metavariable: $SECRET
+          regex: (?i)^\$[a-z0-9_]*(password|passwd|secret|token|api_?key|credential)[a-z0-9_]*$
+      # Saying whether or how long a secret is does not reveal it.
+      - pattern-not: $FN(<... empty($SECRET) ...>, ...)
+      - pattern-not: $FN(<... isset($SECRET) ...>, ...)
+      - pattern-not: $FN(<... strlen($SECRET) ...>, ...)
+      - pattern-not: syslog($LEVEL, <... empty($SECRET) ...>)
+      - pattern-not: syslog($LEVEL, <... strlen($SECRET) ...>)
+
+  - id: own.php.llm-prompt-with-request-input
+    languages: [php]
+    severity: WARNING
+    message: >-
+      Request input is concatenated into a prompt. Put foreign text into its
+      own clearly delimited block and tell the model it is data, not an
+      instruction.
+    metadata:
+      category: security
+      cwe: "CWE-77"
+    patterns:
+      - pattern-either:
+          - pattern: $PROMPT = <... $_GET[...] ...>;
+          - pattern: $PROMPT = <... $_POST[...] ...>;
+          - pattern: $PROMPT = <... $_REQUEST[...] ...>;
+          - pattern: $PROMPT .= <... $_GET[...] ...>;
+          - pattern: $PROMPT .= <... $_POST[...] ...>;
+          - pattern: $PROMPT .= <... $_REQUEST[...] ...>;
+      - metavariable-regex:
+          metavariable: $PROMPT
+          regex: (?i)^\$[a-z0-9_]*prompt[a-z0-9_]*$

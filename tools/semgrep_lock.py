@@ -3,6 +3,7 @@
 
     python tools/semgrep_lock.py            # rewrite the block
     python tools/semgrep_lock.py --check    # exit 1 if the block would change
+    python tools/semgrep_lock.py --print    # print the pinned list, no network
 
 Resolves `semgrep==<SEMGREP_VERSION>` for Linux x86_64 and the Python version of
 the workflow with `uv pip compile`, ignoring everything published in the last
@@ -68,7 +69,8 @@ def usable(filename: str, python: str) -> bool:
 
 def hashes(name: str, version: str, python: str) -> list[str]:
     url = f"https://pypi.org/pypi/{urllib.parse.quote(name, safe='')}/{urllib.parse.quote(version, safe='')}/json"
-    with urllib.request.urlopen(url, timeout=30) as resp:  # noqa: S310 - fixed https host
+    # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- fixed https host, name and version come from uv's output and are URL-quoted
+    with urllib.request.urlopen(url, timeout=30) as resp:  # noqa: S310
         data = json.loads(resp.read())
     found = sorted(f["digests"]["sha256"] for f in data["urls"] if usable(f["filename"], python))
     if not found:
@@ -89,11 +91,17 @@ def block(pins: list[tuple[str, str]], python: str, indent: str) -> str:
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--check", action="store_true")
+    p.add_argument("--print", action="store_true", dest="show")
     args = p.parse_args()
     text = WORKFLOW.read_text(encoding="utf-8")
     m = re.search(rf"^(?P<indent>[ ]*){re.escape(BEGIN)}.*?{re.escape(END)}", text, re.S | re.M)
     if not m:
         raise SystemExit("marker block not found in security.yml")
+    if args.show:
+        # The same list the workflow installs, for jobs of this repository that need Semgrep.
+        print("\n".join(line[len(m["indent"]):] if line.startswith(m["indent"]) else line
+                        for line in m[0].split("\n")))
+        return 0
     python = setting(text, "SEMGREP_PYTHON")
     cutoff = (dt.date.today() - dt.timedelta(days=COOLDOWN_DAYS)).isoformat() + "T00:00:00Z"
     pins = resolve(setting(text, "SEMGREP_VERSION"), python, cutoff)

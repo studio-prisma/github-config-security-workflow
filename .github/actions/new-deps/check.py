@@ -33,6 +33,7 @@ NAME = {
 SKIP_DIRS = ("node_modules/", "vendor/", ".venv/", "venv/")
 NPM_SECTIONS = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies")
 NPM_LOCAL = ("file:", "link:", "workspace:", "portal:")
+REGISTRIES = ("https://registry.npmjs.org/", "https://repo.packagist.org/p2/", "https://pypi.org/pypi/")
 REQ_NAME = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)")
 
 
@@ -118,9 +119,12 @@ def first_published(kind: str, name: str, data: dict) -> dt.datetime | None:
 
 def fetch(url: str) -> tuple[int, dict | None]:
     """(status, json). Status 0 = the registry could not be reached."""
+    if not url.startswith(REGISTRIES):
+        raise ValueError("not a registry URL")
     req = urllib.request.Request(url, headers={"User-Agent": "new-deps-check", "Accept": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:  # noqa: S310 - fixed https hosts only
+        # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- only the three https registries above, checked two lines up
+        with urllib.request.urlopen(req, timeout=15) as resp:  # noqa: S310
             return resp.status, json.loads(resp.read())
     except urllib.error.HTTPError as exc:
         return exc.code, None

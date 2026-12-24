@@ -58,6 +58,36 @@ jobs:
       - name: Unit tests of the check scripts
         run: python3 -I -B -m unittest discover -s tests -v
 
+      - name: Embedded rules match rules/
+        run: python3 -I -B tools/embed_rules.py --check
+
+  # Every own rule has cases that must match and cases that must not.
+  rules:
+    name: Rule tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      # Same hash-pinned list the workflow itself installs.
+      - name: Install semgrep
+        run: |
+          set -euo pipefail
+          python3 -I -B tools/semgrep_lock.py --print > "$RUNNER_TEMP/semgrep-requirements.txt"
+          pip install --require-hashes --no-deps --only-binary :all: -r "$RUNNER_TEMP/semgrep-requirements.txt"
+
+      - name: semgrep --test
+        env:
+          SEMGREP_SEND_METRICS: "off"
+        run: semgrep --test --metrics=off rules/
+
   # The version gate of release.yml, checked on every change as well.
   changelog:
     name: Changelog
@@ -79,8 +109,13 @@ jobs:
   # "false" (private copies of this repository, where private names are allowed).
   security:
     uses: ./.github/workflows/security.yml
+    # The upload needs code scanning, which private copies do not have.
+    permissions:
+      contents: read
+      security-events: write
     with:
       identity-check: ${{ vars.IDENTITY_CHECK != 'false' }}
+      sarif-upload: ${{ vars.SARIF_UPLOAD == 'true' }}
     secrets:
       identity-pattern: ${{ secrets.IDENTITY_PATTERN }}
 
@@ -91,7 +126,7 @@ jobs:
   gate:
     name: Gate
     runs-on: ubuntu-latest
-    needs: [actionlint, tests, changelog, security]
+    needs: [actionlint, tests, rules, changelog, security]
     if: always()
     steps:
       - name: Fail unless every job succeeded

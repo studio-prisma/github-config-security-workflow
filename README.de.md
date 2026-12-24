@@ -43,6 +43,8 @@ Dependabot (Ökosystem `github-actions`) schlägt Updates vor.
 |---|---|---|
 | `semgrep-rules` | `p/security-audit` | Semgrep-Regelpakete, die immer laufen, durch Leerzeichen getrennt |
 | `semgrep-language-packs` | `true` | ergänzt die Pakete der gefundenen Sprachen: PHP (`p/php`, `p/phpcs-security-audit`), Python, JavaScript, TypeScript, Dockerfile, Workflows (`p/github-actions`) |
+| `semgrep-own-rules` | `true` | ergänzt die Regeln aus `rules/` dieses Repositories: Shell-Aufruf mit Variable, `unserialize()` auf Request-Eingaben, Request-Eingaben in `db_query()` von osTicket ohne `db_input()`, Geheimnis im Log, Request-Eingaben im LLM-Prompt |
+| `sarif-upload` | `false` | lädt die Ergebnisse eines Vollscans nach GitHub Code Scanning. Der aufrufende Job braucht `permissions: security-events: write`; Code Scanning muss verfügbar sein (öffentliche Repositories). Unabhängig davon liegt jeder Vollscan 30 Tage als Artefakt `semgrep-sarif` am Lauf |
 | `identity-check` | `true` | Identitäts-Gate ausführen. `false` nur in privaten Repositories, in denen private Namen erlaubt sind |
 | `dockerfile` | leer | Dockerfile, das gebaut und gescannt wird; leer = kein Image-Scan |
 | `docker-context` | `.` | Build-Kontext für den Image-Scan |

@@ -76,6 +76,11 @@ class JudgeTests(unittest.TestCase):
             self.assertEqual(new_deps.judge(kind, name, 14, NOW, spy), ("bad", "not a valid package name"))
         self.assertEqual(calls, [])
 
+    def test_fetch_refuses_everything_but_the_registries(self):
+        for url in ("file:///etc/passwd", "http://registry.npmjs.org/x", "https://example.org/x"):
+            with self.assertRaises(ValueError):
+                new_deps.fetch(url)
+
     def test_scoped_npm_name_is_encoded(self):
         self.assertEqual(new_deps.registry_url("npm", "@scope/tool"), "https://registry.npmjs.org/@scope%2Ftool")
 
