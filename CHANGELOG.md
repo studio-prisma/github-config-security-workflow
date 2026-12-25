@@ -5,6 +5,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-25
+
+### Added
+
+- Input `semgrep-full-scan-blocks`: a full Semgrep scan without a baseline (schedule, manual run,
+  first push of a branch) fails on any finding. Default `false`, so existing callers keep their
+  behaviour. Meant for repositories whose open findings are down to zero.
+
 ## [1.4.1] - 2026-12-24
 
 ### Added

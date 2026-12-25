@@ -17,7 +17,9 @@ name: Security scan
 #
 # All scanners block. Semgrep blocks only findings that are NEW against the
 # previous commit (push) or the PR base; a run without a baseline (schedule,
-# manual run, first push of a branch) scans everything and only reports.
+# manual run, first push of a branch) scans everything and only reports,
+# unless the caller sets semgrep-full-scan-blocks (for repositories without
+# open findings: any finding of a full scan then fails the job as well).
 # Semgrep adds the rule packs for the languages it finds in the repository
 # (PHP, Python, JavaScript/TypeScript, Dockerfile, workflows).
 #
@@ -48,6 +50,13 @@ on:
           positives there; give the reason next to the input in the caller.
         type: string
         default: ""
+      semgrep-full-scan-blocks:
+        description: >-
+          Let a full Semgrep scan (no baseline: schedule, manual run, first push
+          of a branch) fail on any finding. Switch on once the repository has no
+          open findings left; mark accepted ones with nosemgrep and a reason.
+        type: boolean
+        default: false
       sarif-upload:
         description: >-
           Upload the results of a full Semgrep scan to GitHub code scanning. Needs
@@ -437,6 +446,7 @@ jobs:
           LANGUAGE_PACKS: ${{ inputs.semgrep-language-packs }}
           OWN_RULES: ${{ inputs.semgrep-own-rules }}
           EXCLUDE_RULES: ${{ inputs.semgrep-exclude-rules }}
+          FULL_SCAN_BLOCKS: ${{ inputs.semgrep-full-scan-blocks }}
           EVENT: ${{ github.event_name }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
@@ -657,10 +667,17 @@ jobs:
             semgrep scan "${args[@]}" --metrics=off --baseline-commit "$base" --error \
               --text --output semgrep.txt .
           else
+            full=()
             mode="full scan without baseline (report only)"
+            if [[ "$FULL_SCAN_BLOCKS" == "true" ]]; then
+              full=(--error)
+              mode="full scan without baseline (blocking)"
+            fi
             # Only a full scan is a complete picture, so only a full scan writes
             # SARIF: uploading a diff would close every alert that is not in it.
-            semgrep scan "${args[@]}" --metrics=off --text --output semgrep.txt \
+            # The SARIF file is written before the exit code, so a blocking run
+            # still leaves its findings as an artifact.
+            semgrep scan "${args[@]}" "${full[@]}" --metrics=off --text --output semgrep.txt \
               --sarif-output="$RUNNER_TEMP/semgrep.sarif" .
           fi
           rc=$?

@@ -45,6 +45,7 @@ Dependabot (Ökosystem `github-actions`) schlägt Updates vor.
 | `semgrep-language-packs` | `true` | ergänzt die Pakete der gefundenen Sprachen: PHP (`p/php`, `p/phpcs-security-audit`), Python, JavaScript, TypeScript, Dockerfile, Workflows (`p/github-actions`) |
 | `semgrep-own-rules` | `true` | ergänzt die Regeln aus `rules/` dieses Repositories: Shell-Aufruf mit Variable, `unserialize()` auf Request-Eingaben, Request-Eingaben in `db_query()` von osTicket ohne `db_input()`, Geheimnis im Log, Request-Eingaben im LLM-Prompt |
 | `semgrep-exclude-rules` | leer | Semgrep-Regel-IDs, die in diesem Repository nicht laufen, durch Leerzeichen getrennt, vollständige IDs wie Semgrep sie ausgibt. Für Regeln, die dort nur Fehlalarme liefern |
+| `semgrep-full-scan-blocks` | `false` | Ein Vollscan ohne Vergleichsstand (Zeitplan, manueller Lauf, erster Push eines Zweigs) schlägt bei jedem Fund fehl. Einschalten, sobald das Repository keine offenen Funde mehr hat; akzeptierte Stellen mit `nosemgrep` und Grund markieren. |
 | `sarif-upload` | `false` | lädt die Ergebnisse eines Vollscans nach GitHub Code Scanning. Der aufrufende Job braucht `permissions: security-events: write`; Code Scanning muss verfügbar sein (öffentliche Repositories). Unabhängig davon liegt jeder Vollscan 30 Tage als Artefakt `semgrep-sarif` am Lauf |
 | `identity-check` | `true` | Identitäts-Gate ausführen. `false` nur in privaten Repositories, in denen private Namen erlaubt sind |
 | `dockerfile` | leer | Dockerfile, das gebaut und gescannt wird; leer = kein Image-Scan |

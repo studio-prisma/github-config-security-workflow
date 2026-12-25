@@ -44,6 +44,7 @@ Always pin to the **commit** of a release tag, never to a branch. Dependabot
 | `semgrep-language-packs` | `true` | add the packs for the languages found: PHP (`p/php`, `p/phpcs-security-audit`), Python, JavaScript, TypeScript, Dockerfile, workflows (`p/github-actions`) |
 | `semgrep-own-rules` | `true` | add the rules from `rules/` of this repository (see below) |
 | `semgrep-exclude-rules` | empty | Semgrep rule ids that do not run in this repository, space separated, full ids as Semgrep prints them. For rules that only produce false positives there |
+| `semgrep-full-scan-blocks` | `false` | A full scan without a baseline (schedule, manual run, first push of a branch) fails on any finding. Switch on once the repository has no open findings; mark accepted ones with `nosemgrep` and a reason. |
 | `sarif-upload` | `false` | upload the results of a full scan to GitHub code scanning. The calling job needs `permissions: security-events: write`; code scanning must be available (public repositories) |
 | `identity-check` | `true` | run the identity gate. `false` only in private repositories, where private names are allowed |
 | `dockerfile` | empty | Dockerfile to build and scan; empty skips the image scan |
