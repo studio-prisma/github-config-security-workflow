@@ -125,6 +125,19 @@ the repository is clean.
 registry.npmjs.org, repo.packagist.org and pypi.org; a registry that cannot be reached is a
 warning, never a failure.
 
+### Fewer billed minutes
+
+`already-tested` answers one question on a push to the main branch: has a green pull request
+run tested exactly this git tree within the last 24 hours? If so, the output `same` is `true`
+and the other jobs can be skipped. On any doubt or error it is `false` and everything runs.
+It needs `actions: read` and a job named `Gate` that fails unless every other job succeeded;
+the usage example is at the top of its `action.yml`.
+
+Together with `if: ${{ github.event.pull_request.draft != true }}` on every job and
+`ready_for_review` in the `pull_request` types, a draft costs nothing and a change is tested
+once, before the merge. Give the gate another name on drafts, as `validate.yml` here does.
+Otherwise a skipped required check can count as passed.
+
 ## Supply chain
 
 - scanner versions are pinned and at least two weeks old when adopted

@@ -104,6 +104,19 @@ Repository sauber ist.
 registry.npmjs.org, repo.packagist.org und pypi.org; ist eine Registry nicht erreichbar, gibt es
 eine Warnung, nie einen Fehlschlag. Aufruf-Beispiele stehen in der englischen README.
 
+### Weniger abgerechnete Minuten
+
+`already-tested` beantwortet beim Push auf den Haupt-Branch eine Frage: Hat ein grüner PR-Lauf
+genau diesen Git-Tree in den letzten 24 Stunden schon geprüft? Dann ist die Ausgabe `same`
+gleich `true`, und die anderen Jobs können entfallen. Im Zweifel und bei jedem Fehler ist sie
+`false`, dann läuft alles. Nötig sind `actions: read` und ein Job namens `Gate`, der scheitert,
+sobald ein anderer Job nicht erfolgreich war. Ein Beispiel steht oben in der `action.yml`.
+
+Zusammen mit `if: ${{ github.event.pull_request.draft != true }}` an jedem Job und
+`ready_for_review` in den `pull_request`-Typen kostet ein Entwurf nichts, und jede Änderung
+wird einmal geprüft, vor dem Merge. Das Gate braucht in Entwürfen einen anderen Namen, wie in
+der `validate.yml` hier. Sonst kann ein übersprungener Pflicht-Check als bestanden zählen.
+
 ## Lieferkette
 
 - Scanner-Versionen sind fest und bei Übernahme mindestens zwei Wochen alt

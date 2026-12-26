@@ -1,0 +1,46 @@
+name: Already tested
+description: >-
+  Tells whether a green pull request run already tested exactly this file state
+  (git tree) within max-age-hours. Lets a push to main skip jobs that ran on the
+  same content minutes earlier. When in doubt the answer is "false".
+
+# Usage (in a job that always runs; every other job then needs that job):
+#
+#   lint:
+#     permissions:
+#       contents: read
+#       actions: read
+#     outputs:
+#       same: ${{ steps.tested.outputs.same }}
+#     steps:
+#       - name: Checkout
+#         ...
+#       - name: Already tested?
+#         id: tested
+#         if: github.event_name == 'push'
+#         uses: studio-prisma/github-config-security-workflow/.github/actions/already-tested@<commit-sha> # vX.Y.Z
+#
+# The calling workflow needs a job named "Gate" that fails on a pull request
+# unless every other job succeeded. Only such a run counts as proof.
+
+inputs:
+  max-age-hours:
+    description: Oldest pull request run that still counts, in hours.
+    required: false
+    default: "24"
+
+outputs:
+  same:
+    description: '"true" if this state was already tested, otherwise "false".'
+    value: ${{ steps.check.outputs.same }}
+
+runs:
+  using: composite
+  steps:
+    - name: Already tested
+      id: check
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        MAX_AGE_HOURS: ${{ inputs.max-age-hours }}
+      run: python3 -I "$GITHUB_ACTION_PATH/check.py"

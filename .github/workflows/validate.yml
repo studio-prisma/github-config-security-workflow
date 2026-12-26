@@ -4,7 +4,9 @@ on:
   push:
     branches:
       - main
+  # Drafts do not run; checks start with ready_for_review.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   schedule:
     # Monday 06:00 UTC - catches new CVEs and upstream drift on an unchanged repo.
     - cron: "0 6 * * 1"
@@ -20,6 +22,7 @@ concurrency:
 jobs:
   actionlint:
     name: Workflow lint
+    if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -48,6 +51,7 @@ jobs:
 
   tests:
     name: Tests
+    if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -64,6 +68,7 @@ jobs:
   # Every own rule has cases that must match and cases that must not.
   rules:
     name: Rule tests
+    if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -91,6 +96,7 @@ jobs:
   # The version gate of release.yml, checked on every change as well.
   changelog:
     name: Changelog
+    if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -108,6 +114,7 @@ jobs:
   # The identity gate stays on unless the repository variable IDENTITY_CHECK is
   # "false" (private copies of this repository, where private names are allowed).
   security:
+    if: ${{ github.event.pull_request.draft != true }}
     uses: ./.github/workflows/security.yml
     # The upload needs code scanning, which private copies do not have.
     permissions:
@@ -124,10 +131,11 @@ jobs:
   # `if: always()` is required - without it Gate is "skipped" when a job fails.
   # ---------------------------------------------------------------------------
   gate:
-    name: Gate
+    # Other name on drafts: a skipped "Gate" must not count as passed.
+    name: ${{ github.event.pull_request.draft && 'Gate (draft)' || 'Gate' }}
     runs-on: ubuntu-latest
     needs: [actionlint, tests, rules, changelog, security]
-    if: always()
+    if: ${{ always() && github.event.pull_request.draft != true }}
     steps:
       - name: Fail unless every job succeeded
         if: >-
