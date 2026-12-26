@@ -5,6 +5,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-26
+
+### Added
+
+- Input `semgrep-timeout` (default `30`): seconds one rule may spend on one file. Semgrep's own
+  default of 5 seconds is tight for large hand-written files.
+- Rules that timed out are listed in the job summary and as warnings. Semgrep reports them only
+  in its JSON output, so they were invisible before.
+
+### Changed
+
+- With `semgrep-full-scan-blocks`, a full scan in which a rule timed out fails: the file was
+  not checked, so "0 findings" would not be reliable.
+
 ## [1.5.0] - 2026-12-25
 
 ### Added

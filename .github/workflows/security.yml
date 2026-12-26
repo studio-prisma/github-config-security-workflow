@@ -57,6 +57,14 @@ on:
           open findings left; mark accepted ones with nosemgrep and a reason.
         type: boolean
         default: false
+      semgrep-timeout:
+        description: >-
+          Seconds one Semgrep rule may spend on one file (Semgrep's own default
+          is 5). A rule that runs out of time skips the file without a finding;
+          such timeouts are listed in the job summary, and a blocking full scan
+          fails on them.
+        type: number
+        default: 30
       sarif-upload:
         description: >-
           Upload the results of a full Semgrep scan to GitHub code scanning. Needs
@@ -447,6 +455,7 @@ jobs:
           OWN_RULES: ${{ inputs.semgrep-own-rules }}
           EXCLUDE_RULES: ${{ inputs.semgrep-exclude-rules }}
           FULL_SCAN_BLOCKS: ${{ inputs.semgrep-full-scan-blocks }}
+          TIMEOUT: ${{ inputs.semgrep-timeout }}
           EVENT: ${{ github.event_name }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
@@ -662,6 +671,12 @@ jobs:
             args+=(--exclude-rule "$x")
           done
           if [[ -n "$EXCLUDE_RULES" ]]; then echo "Excluded rules: $EXCLUDE_RULES"; fi
+          if [[ ! "$TIMEOUT" =~ ^[0-9]+$ ]]; then
+            echo "::error::semgrep-timeout must be a whole number of seconds, got: $TIMEOUT"
+            exit 2
+          fi
+          # Timeouts only show up in the JSON output, never in the text report.
+          args+=(--timeout "$TIMEOUT" --json-output="$RUNNER_TEMP/semgrep.json")
           if [[ -n "$base" ]]; then
             mode="new findings since ${base:0:7} (blocking)"
             semgrep scan "${args[@]}" --metrics=off --baseline-commit "$base" --error \
@@ -681,13 +696,33 @@ jobs:
               --sarif-output="$RUNNER_TEMP/semgrep.sarif" .
           fi
           rc=$?
+          # A rule that timed out left its file unchecked: "0 findings" is then
+          # not the whole truth, so say it, and do not let a blocking full scan pass.
+          timeouts=""
+          if [[ -s "$RUNNER_TEMP/semgrep.json" ]]; then
+            timeouts="$(jq -r '[.errors[]? | select((.type | tostring) | test("Timeout"))
+              | "\(.rule_id // "?") on \(.path // "?")"] | unique | .[]' "$RUNNER_TEMP/semgrep.json" 2>/dev/null || true)"
+          fi
           {
             echo "## Semgrep: ${mode}"
             echo '```'
             cat semgrep.txt 2>/dev/null || echo "(no output)"
             echo '```'
+            if [[ -n "$timeouts" ]]; then
+              echo "### Timeouts (limit ${TIMEOUT}s per rule and file): these files were not checked by these rules"
+              echo '```'
+              echo "$timeouts"
+              echo '```'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
           cat semgrep.txt 2>/dev/null || true
+          if [[ -n "$timeouts" ]]; then
+            echo "$timeouts" | while IFS= read -r line; do echo "::warning::Semgrep timeout: $line"; done
+            if [[ -z "$base" && "$FULL_SCAN_BLOCKS" == "true" && "$rc" -eq 0 ]]; then
+              echo "::error::Full scan is blocking and at least one rule timed out. Raise semgrep-timeout or exclude the rule with a reason."
+              rc=1
+            fi
+          fi
           exit "$rc"
 
       - name: Has full-scan results
