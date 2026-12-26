@@ -5,6 +5,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 
 ## [Unreleased]
 
+### Added
+
+- Composite action `already-tested`: tells a push to the main branch whether a green pull request
+  run already tested exactly this git tree, so the other jobs can be skipped. When in doubt,
+  everything runs.
+
+### Changed
+
+- `validate.yml`: draft pull requests no longer start any job; checks start with "Ready for review".
+
 ## [1.5.1] - 2026-12-26
 
 ### Added
